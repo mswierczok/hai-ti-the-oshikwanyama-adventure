@@ -1,5 +1,5 @@
 const namespace = 'haiti-adventure-';
-const cacheName = namespace+'6f62cbed9af5a1';
+const cacheName = namespace+'32755704589558';
 const paths = [
   "./",
   "./assets/audio/reward.wav",
@@ -61,12 +61,18 @@ const paths = [
   "./data/curriculum/hai-ti.pdf",
   "./data/curriculum/index.js",
   "./data/exercises/index.js",
+  "./data/media/additions.js",
   "./data/media/index.js",
+  "./data/media/music.js",
+  "./data/media/stories.js",
   "./data/quests/index.js",
   "./data/vocabulary/index.js",
   "./index.html",
   "./manifest.json",
   "./src/app.js",
+  "./src/immersion-progress.js",
+  "./src/immersion-views.js",
+  "./src/immersion.js",
   "./src/recordings.js",
   "./src/state.js",
   "./src/views.js",

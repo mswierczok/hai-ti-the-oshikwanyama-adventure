@@ -1,8 +1,9 @@
 import { worlds, missions, book } from '../data/curriculum/index.js';
 import { excerpts } from '../data/curriculum/excerpts.js';
 import { vocabulary } from '../data/vocabulary/index.js';
-import { media } from '../data/media/index.js';
-import { modes, dailyQuests } from '../data/quests/index.js';
+import { byMediaId, media } from '../data/media/index.js';
+import { seriesRewards } from './immersion-progress.js';
+import { modes, dailyQuests, immersionQuest } from '../data/quests/index.js';
 import { achievements, equipment, done, count, dayKey, level, totalXP, streak, weeklyDays, weekKey as weekId,
   nextMission, nextBoss, unlockedMission, unlockedWorld, bossReady } from './state.js';
 
@@ -44,9 +45,13 @@ export function questList(state) {
   const mode = modes[state.settings.mode];
   const mission = todaysMission(state);
   const completed = count(state,'lesson:');
-  const mediaQuest = Number(dayKey().slice(-2))%2 ?
-    {id:'listen',title:'Listen to Oshiwambo music',icon:'music',kind:'listen'} :
-    {id:'story',title:'Read an Oshikwanyama story',icon:'scroll',kind:'story'};
+  const today=dayKey();
+  const legacyQuests=[
+    {id:'listen',title:'Listen to Oshiwambo music',icon:'music',kind:'listen'},
+    {id:'story',title:'Read an Oshikwanyama story',icon:'scroll',kind:'story'},
+  ];
+  const legacy=legacyQuests.find(quest=>done(state,`day:${today}:${quest.id}`)||state.timers[`day:${today}:${quest.id}:full`]);
+  const mediaQuest=legacy??immersionQuest(state,today,media);
   const order = mode.total===75 ? [dailyQuests[0],mediaQuest,dailyQuests[1],dailyQuests[2]] : dailyQuests;
   return order.map((quest,i)=>({
     ...quest, title:quest.id==='words' && completed>0 ? 'Review five words' : quest.title,
@@ -87,7 +92,7 @@ export function home(state) {
     <section class="panel">${panelTitle("Today's quests",'scroll',`<span class="micro">${checked} / ${questItems.length} complete</span>`)}
       ${segment(Object.entries(modes).map(([id,m])=>[id,`${m.name} <span>${m.total} min</span>`]),state.settings.mode,'mode')}
       <div class="quest-list">${questItems.map(quest=>`<div class="quest-row"><span class="tile">${icon(quest.icon)}</span>
-        <div class="quest-copy"><strong>${quest.title}</strong><small>${quest.minutes} min · ${quest.kind==='speak'?'Conversation':quest.kind==='listen'?'Listening':quest.kind==='story'?'Reading':quest.kind==='words'?'Vocabulary':quest.mission.label}</small></div>
+        <div class="quest-copy"><strong>${quest.title}</strong><small>${quest.minutes} min · ${quest.kind==='speak'?'Conversation':quest.kind==='listen'?'Listening':quest.kind==='story'?'Reading':quest.kind==='words'?'Vocabulary':quest.kind==='immersion'?'Storytelling Village':quest.mission.label}</small></div>
         <span class="reward">+20 XP</span>${done(state,quest.key)?'<span class="done-text">'+icon('check')+' <span class="micro">Done</span></span>':button('Start',`quest:${quest.id}`,'small')}</div>`).join('')}</div>
     </section>
     <section class="panel">${panelTitle('Weekly challenge','trophy')}<p>Complete a daily quest on three different days this week.</p>
@@ -102,7 +107,7 @@ export function home(state) {
     ${xpMeter(state)}
     ${mission?button('Start lesson '+icon('arrow'),`lesson:${mission.id}`,'primary small'):boss>=0?button('Start conversation '+icon('arrow'),`boss:${boss}`,'primary small'):link('Review vocabulary','#learn','small')}
   </section>
-  <section class="panel">${panelTitle('Gathering Place errand','music')}
+  <section class="panel">${panelTitle('Storytelling Village errand','music')}
   <p>Complete a story or song to earn a Storyteller’s Token.</p><div class="action-row">
   ${done(state,'side:gathering')?'<span class="done-text">'+icon('check')+' Token collected</span>':count(state,'media:')>0?
   button('Claim token','side','small'):link('Visit Immersion','#immersion','small')}</div></section>
@@ -171,7 +176,8 @@ export function learn(state,tab) {
   if (tab==='vocabulary') body=`<div class="filter-bar">${button('Add a word','custom','primary small')}
     ${button('Partner contribution','custom:partner','small')}<label>Find a word <input id="word-filter" type="search" autocomplete="off"></label></div>
     <div class="card-grid" id="word-list">${allCards(state).map(card=>`<article class="panel" data-word="${escape((card.term+' '+card.gloss).toLowerCase())}">
-    <div class="micro">${card.page?`Hai ti! · p. ${card.page}`:card.partner?'Partner contribution':'Personal vocabulary'}</div><h3 lang="kj">${escape(card.term)}</h3><p>${escape(card.gloss)}</p>
+    <div class="micro">${card.page?`Hai ti! · p. ${card.page}`:card.partner?'Partner confirmed':'Personal vocabulary · Unverified'}</div><h3 lang="kj">${escape(card.term)}</h3><p>${escape(card.gloss)}</p>
+    ${card.mediaId?`<p class="muted">${escape(byMediaId.get(card.mediaId)?.title)}${card.timestamp?' · '+escape(card.timestamp):''}</p>`:''}
     ${button('Pronunciation',`voice:${card.id}`,'small')}</article>`).join('')}</div>`;
   if (tab==='review') body=`<section class="panel">${panelTitle('Review queue','cards')}
     <p>${due.length} card${due.length===1?'':'s'} due. Remembered cards return at increasing intervals. Forgotten cards come back tomorrow.</p>
@@ -191,22 +197,6 @@ export function sourcePage(page) {
   return `<div class="readout"><em>Printed p. ${page.page}</em><pre>${escape(page.text)}</pre>
     <div class="action-row">${pdfLink(page.pdfPage,'View this page in the PDF')}</div></div>`;
 }
-export function immersion(state,filter,variety) {
-  const categories=[['All','All'],['Music','Music'],['Stories','Stories'],['Cartoons','Cartoons'],['Films','Films'],['TV','TV']];
-  const items=media.filter(m=>(filter==='All'||m.category===filter)&&(variety==='All'||m.variety===variety));
-  return heading('The Gathering Place','Read, listen, and hear how the voices of Namibia sound beyond the trail.',true)+
-    `<div class="filter-bar">${segment(categories,filter,'media-filter')}
-    <label>Language variety <select id="variety-filter">${['All','Confirmed Oshikwanyama','Oshindonga','Other Oshiwambo variety','Variety not verified'].map(v=>`<option value="${v}" ${v===variety?'selected':''}>${v==='All'?'All varieties':v}</option>`).join('')}</select></label></div>
-    <div class="card-grid">${items.map(m=>`<article class="panel">${icon(m.category==='Music'?'music':'book')} <span class="micro">${m.category}</span>
-      <h3>${escape(m.title)}</h3><p>${escape(m.creator)}</p>
-      <p class="story-label">${m.variety}</p><p class="muted">${m.subtitles} · ${m.difficulty}</p>
-      <div class="action-row">${link(m.category==='Music'?'Open track ↗':m.category==='Stories'?'Read story ↗':'Watch ↗',m.url,'small',external)}
-      ${done(state,`media:${m.id}`)?'<span class="done-text">Completed</span>':button('Mark complete',`media:${m.id}`,'small')}
-      ${m.xp?`<span class="reward">+${m.xp} XP</span>`:''}
-      </div>
-      ${m.preview?`<details class="details"><summary>Free preview</summary><audio controls preload="none" src="${m.preview}"></audio></details>`:''}
-    </article>`).join('') || '<p class="muted">There are no verified entries for these filters.</p>'}</div>`;
-}
 export function profile(state) {
   const gear=equipment.find(item=>item.id===state.settings.avatar) ?? equipment[0];
   return heading('Adventurer Profile','Your progress, discoveries, and settings.')+`<div class="split">
@@ -217,15 +207,17 @@ export function profile(state) {
         ${xpMeter(state)}<div class="action-row">${button('Customize avatar','avatar','small')}</div>
       </section>
       <section class="panel">${panelTitle('Inventory','chest')}<div class="achievement-grid">${equipment.filter(item=>item.world<0||done(state,`chest:${item.world}`)).map(item=>`<div class="achievement">${icon(item.icon)}<strong>${item.name}</strong></div>`).join('')}
-        ${done(state,'side:gathering')?`<div class="achievement">${icon('music')}<strong>Storyteller’s Token</strong></div>`:''}</div></section>
+        ${done(state,'side:gathering')?`<div class="achievement">${icon('music')}<strong>Storyteller’s Token</strong></div>`:''}
+        ${seriesRewards(state).map(({reward})=>`<div class="achievement">${icon('chest')}<strong>${reward}</strong></div>`).join('')}</div></section>
       <section class="panel">${panelTitle('Statistics','scroll')}<p>${count(state,'lesson:')} / 12 missions · ${count(state,'boss:')} / 5 bosses</p>
         <p>${count(state,'day:')} daily quests · ${count(state,'media:')} immersion resources · ${Object.keys(state.reviews).length} cards studied</p></section>
     </div><div>
-      <section class="panel">${panelTitle('Achievements','trophy')}<div class="achievement-grid">${achievements.map(([,title,requirement,unlocked])=>
-        `<div class="achievement ${unlocked(state)?'':'locked'}">${icon(unlocked(state)?'trophy':'lock')}<strong>${title}</strong><small>${requirement}</small></div>`).join('')}</div></section>
+      <section class="panel">${panelTitle('Achievements','trophy')}<div class="achievement-grid">${achievements.map(([,title,requirement,unlocked,badge])=>
+        `<div class="achievement ${unlocked(state)?'':'locked'}">${icon(unlocked(state)?badge??'trophy':'lock')}<strong>${title}</strong><small>${requirement}</small></div>`).join('')}</div></section>
       <section class="panel">${panelTitle('Settings','compass')}
         <label class="setting"><input id="sound" type="checkbox" ${state.settings.sound?'checked':''}> Retro reward sounds</label>
         <label class="setting"><input id="motion" type="checkbox" ${state.settings.motion?'checked':''}> Character and reward animations</label>
+        <label class="setting"><input id="hideReligious" type="checkbox" ${state.settings.hideReligious?'checked':''}> Hide optional religious content</label>
         <div class="action-row">${button('Export progress','export','small')}${button('Import progress','import','small')}</div>
         <p class="muted">Backups include local pronunciation recordings.</p>
       </section></div>

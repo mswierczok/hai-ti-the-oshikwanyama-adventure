@@ -14,7 +14,7 @@ test('award each activity once and level up every 150 XP',()=>{
     assert.equal(state.ledger[type].xp,xp);
     assert.equal(p.award(state,type,type),false);
   }
-  assert.equal(p.totalXP(state),475);
+  assert.equal(p.totalXP(state),570);
   assert.equal(p.level(149),1);
   assert.equal(p.level(150),2);
   assert.equal(p.level(450),4);

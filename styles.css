@@ -206,3 +206,62 @@ html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *:
 .celebrate-sprite{width:64px;height:96px;animation:bob .6s steps(3,end) 2}
 .traveller[src$="idle.png"]{animation:map-idle 2s steps(1,end) infinite}
 @keyframes map-idle{50%{transform:translate(-50%,-94%)}}
+
+/* Storytelling Village */
+.village-map {
+  position:relative; isolation:isolate; min-height:205px; margin-bottom:16px;
+  background:#674b2b url('./assets/environments/world-03/trail.png') center 50%/100% auto;
+  image-rendering:pixelated; border:2px solid var(--rim); box-shadow:0 3px #191b13;
+}
+.village-map::before { content:""; position:absolute; inset:0; z-index:-1; background:#2825153b; }
+.village-marker {
+  display:flex; align-items:center; justify-content:center; gap:7px; min-height:44px;
+  position:absolute; left:var(--village-x); top:var(--village-y); transform:translate(-50%,-50%);
+  background:#28271b; color:#ffe2a6; border:2px solid #977042; box-shadow:0 3px #2c2018;
+  padding:7px 10px; white-space:nowrap; font:700 13px/1.3 var(--sans);
+}
+.village-marker[aria-pressed=true] { background:#e9ba62; color:#2c2317; border-color:#ffe6a9; }
+.village-marker[aria-pressed=true] img { filter:brightness(.38); }
+.village-marker:hover { border-color:#ffe6a9; }
+.village-visto { position:absolute; width:64px; height:96px; bottom:4px; left:62%; pointer-events:none; animation:bob 3s ease-in-out infinite; }
+.village-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 13px; align-items:end; margin:16px 0; }
+.village-filters .field { font-size:14px; margin:0; min-width:0; }
+.village-search { grid-column:span 2; }
+.village-setting { grid-column:span 2; padding:0; border:0; min-height:44px; }
+.village-setting input { flex:none; }
+.village-filters .btn { justify-self:start; }
+.village-count { margin:2px 0 15px; }
+.village-section+.village-section,.village-collection { margin-top:23px; }
+.village-section > h2 { margin:0 0 10px; }
+.village-grid { grid-template-columns:repeat(auto-fill,minmax(min(224px,100%),1fr)); }
+.village-card { min-width:0; display:flex; flex-direction:column; padding:13px; }
+.village-card-top { display:flex; justify-content:space-between; align-items:center; gap:7px; margin-bottom:7px; }
+.village-favourite { width:42px; min-height:40px!important; flex:none; font-size:21px!important; padding:0!important; color:var(--gold); }
+.village-card h3 { overflow-wrap:anywhere; }
+.village-card .action-row { margin-top:auto; padding-top:5px; }
+.village-collection header { margin-bottom:10px; }
+.village-collection progress { display:block; width:min(280px,100%); height:11px; accent-color:var(--gold); }
+.media-status { font-size:13px; margin-top:8px; }
+.media-embed { display:block; width:100%; aspect-ratio:16/9; border:1px solid var(--rim); margin:10px 0; background:#14160f; }
+.media-metadata { display:grid; grid-template-columns:minmax(80px,1fr) 2fr; gap:6px; font-size:13px; }
+.media-metadata dt { color:var(--muted); }
+.media-metadata dd { margin:0; }
+.saved-media-note { white-space:pre-wrap; overflow-wrap:anywhere; }
+.challenge-steps { padding-left:22px; }
+.challenge-steps li { padding:5px 0; }
+.challenge-steps p { font-size:14px; }
+.film-session-form { border-top:1px solid var(--line); margin-top:17px; padding-top:6px; }
+@media(max-width:880px) {
+  .village-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .village-marker { padding-inline:6px; gap:4px; }
+}
+@media(max-width:580px) {
+  .village-map { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:center; gap:8px; padding:12px; min-height:0; }
+  .village-marker { position:relative; left:auto; top:auto; transform:none; min-width:0; white-space:normal; }
+  .village-visto { height:59px; width:auto; left:auto; right:22px; bottom:5px; }
+  .village-grid { grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr)); }
+}
+.story-cover { display:grid; justify-items:start; gap:5px; margin:9px 0; }
+.story-cover img { max-height:142px; width:auto; border:1px solid var(--rim); }
+.story-cover figcaption { color:var(--muted); font-size:12px; }
+.story-cover figcaption .btn { display:inline; padding:0; text-decoration:underline; }

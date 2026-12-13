@@ -2,7 +2,9 @@ import { worlds, missions } from '../data/curriculum/index.js';
 import { excerpts } from '../data/curriculum/excerpts.js';
 import { vocabulary } from '../data/vocabulary/index.js';
 import { exerciseSet, quickQuiz } from '../data/exercises/index.js';
-import { media } from '../data/media/index.js';
+import { byMediaId, media } from '../data/media/index.js';
+import { createImmersion } from './immersion.js';
+import { visibleMedia } from './immersion-progress.js';
 import { modes, conversationTopics } from '../data/quests/index.js';
 import * as p from './state.js';
 import { getAudio, writeAudio, encodeAudio, decodeAudio } from './recordings.js';
@@ -13,10 +15,14 @@ const dialog=document.querySelector('#dialog');
 const announcements=document.querySelector('#announcements');
 const icon=v.icon, btn=v.button, esc=v.escape;
 let state=p.load();
-let route, learnTab='lessons', mediaFilter='All', variety='All', selected;
+let route, learnTab='lessons', selected;
 let session, flash, currentQuest, recorder, recordingStream, walkingTimeout, toastTimer;
 let audioURLs=[];
 let displayedDay=p.dayKey();
+const immersion=createImmersion({
+  getState:()=>state, save, credit, notice, modal, dialog, view, render,
+  getQuest:()=>currentQuest, completeDaily, openVocabulary:customCard,
+});
 
 function render({mapPosition}={}) {
   const validRoutes=v.navigation.map(([id])=>id);
@@ -30,7 +36,7 @@ function render({mapPosition}={}) {
   if (document.querySelector('#navigation').innerHTML!==nav) document.querySelector('#navigation').innerHTML=nav;
   document.querySelector('#top-progress').innerHTML=progress;
   const pages={home:()=>v.home(state),adventure:()=>v.adventure(state,selected),
-    learn:()=>v.learn(state,learnTab),immersion:()=>v.immersion(state,mediaFilter,variety),profile:()=>v.profile(state)};
+    learn:()=>v.learn(state,learnTab),immersion:immersion.page,profile:()=>v.profile(state)};
   view.innerHTML=pages[route]();
   const map=view.querySelector('.map-board');
   if (map) {
@@ -55,7 +61,10 @@ function notice(message, animate=false) {
   if (!target) return;
   target.innerHTML=`<div class="toast ${animate?'pop':''}" role="status">${icon(animate?'spark':'scroll')}${esc(message)}</div>`;
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>target.replaceChildren(),3400);
+  toastTimer=setTimeout(()=>{
+    const visibleTarget=target===announcements?target:dialog.querySelector('.dialog-toast');
+    visibleTarget?.replaceChildren();
+  },3400);
 }
 function credit(id,type) {
   const before=p.totalXP(state);
@@ -77,6 +86,7 @@ function releaseAudio() {
   audioURLs=[];
 }
 function modal(title,content) {
+  stopRecording(false);
   releaseAudio();
   const existingToast=dialog.querySelector('.dialog-toast')?.innerHTML ?? '';
   dialog.innerHTML=`<div class="modal-head"><h2 id="dialog-title">${title}</h2><button class="close" type="button" aria-label="Close dialog" data-action="close">×</button></div>
@@ -237,6 +247,7 @@ function startQuest(id) {
   currentQuest=quest;
   if (quest.kind==='study') return showTimerQuest(quest);
   if (quest.kind==='speak') return showPartner({quest});
+  if (quest.kind==='immersion') return immersion.showQuest(quest);
   if (quest.kind==='listen'||quest.kind==='story') return showTimerQuest(quest);
   const local=vocabulary.filter(card=>card.mission===quest.mission.id);
   const pool=quest.mission.id===0?local:[...v.dueCards(state),...local];
@@ -262,8 +273,8 @@ function showTimerQuest(quest) {
   const activity=quest.kind==='listen'?'play some music and pick out familiar sounds':
     quest.kind==='story'?'read a story and retell what happened':'read a dialogue and say the phrases aloud';
   const alternatives=quest.kind==='study'?v.pdfLink(quest.mission.pdfPage)+btn('Do the chapter exercises',`study-lesson:${quest.mission.id}`,'small'):
-    media.filter(m=>m.category===(quest.kind==='listen'?'Music':'Stories')).slice(0,4)
-      .map(m=>v.link(esc(m.title)+' ↗',m.url,'small','target="_blank" rel="noopener noreferrer"')).join('');
+    media.filter(m=>m.directUrl&&visibleMedia(state,m)&&m.category===(quest.kind==='listen'?'Music':'Stories')).slice(0,4)
+      .map(m=>v.link(esc(m.title)+' ↗',m.directUrl,'small','target="_blank" rel="noopener noreferrer"')).join('');
   const running=state.timers[timerKey(quest)]?.start;
   modal(quest.title,`${v.dialogue(`For this quest, ${activity}.`)}
     <div class="action-row">${alternatives}</div>
@@ -298,10 +309,15 @@ function showPartner({quest, mission, boss}={}) {
       <label class="setting"><input type="checkbox" required> I’m the real-life partner and I confirm we completed this conversation.</label>
       <div class="action-row"><button class="btn primary">Confirm conversation</button></div></form>`}`);
 }
-function customCard(partner) {
-  modal(partner?'Partner vocabulary':'Add vocabulary',`<form data-form="custom" data-partner="${partner}">
+function customCard(partner,mediaId) {
+  const item=byMediaId.get(mediaId);
+  modal(partner?'Partner vocabulary':item?'Save an expression':'Add vocabulary',`<form data-form="custom" data-partner="${partner}" ${item?`data-source="${item.id}"`:''}>
+    ${item?`<p class="muted">From ${esc(item.title)}</p>`:''}
     <label class="field">Oshikwanyama word or phrase<input name="term" maxlength="180" required></label>
-    <label class="field">Meaning<input name="gloss" maxlength="240" required></label>
+    <label class="field">${item?'Meaning in English or German':'Meaning'}<input name="gloss" maxlength="240" required></label>
+    ${item?`<label class="field">Timestamp (optional)<input name="timestamp" maxlength="20" placeholder="e.g. 3:12"></label>
+      <label class="field">Personal notes<textarea name="notes" maxlength="1000"></textarea></label>
+      <label class="setting"><input type="checkbox" name="confirm"> I’m the real-life partner and I confirm this translation.</label>`:''}
     <div class="action-row"><button class="btn primary">Save word</button></div></form>`);
 }
 function showAvatar() {
@@ -329,16 +345,28 @@ async function attachPlayer(id,element) {
 }
 function voice(id) {
   const card=[...vocabulary,...state.cards].find(item=>item.id===id);
-  if (!card) return;
+  const clip=id.startsWith('media-')?byMediaId.get(id.slice(6)):undefined;
+  const source=clip??byMediaId.get(card?.mediaId);
+  if (!card&&!clip) return;
   const slot = type => `<div class="panel"><h3>${type==='reference'?'Partner model':'Your practice'}</h3>
     ${state.audioIds.includes(id+':'+type)?`<audio controls class="voice-${type}"></audio>`:'<p class="muted">No recording yet.</p>'}
     <div class="action-row">${btn('Record',`record:${id}:${type}`,'small')}
       <label class="field">Attach audio<input type="file" accept="audio/*" data-audio="${id}:${type}"></label></div></div>`;
-  modal('Pronunciation',`<h3 lang="kj">${esc(card.term)}</h3><p>${esc(card.gloss)}</p>
+  modal('Pronunciation',`<h3 lang="kj">${esc(card?.term??clip.title)}</h3>
+    ${card?`<p>${esc(card.gloss)}</p>`:''}
+    ${source?`<p class="muted">${esc(source.title)}${card?.timestamp?' · '+esc(card.timestamp):''}
+      ${card?' · '+(card.partner?'Partner confirmed':'Unverified'):''}</p>`:''}
+    ${card?.notes?`<p class="saved-media-note">${esc(card.notes)}</p>`:''}
+    ${card?.mediaId?`<p class="muted">${state.reviews[id]?`Next flashcard review · ${state.reviews[id].due}`:'New flashcard · Ready to review'}</p>`:''}
+    ${card?.mediaId&&!card.partner?`<details class="details"><summary>Confirm translation with your partner</summary>
+      <form data-form="confirm-card" data-card="${id}"><label class="setting"><input type="checkbox" name="confirm" required>
+        I’m the real-life partner and I confirm this translation.</label><button class="btn small">Confirm translation</button></form></details>`:''}
     <p class="muted">Ask your partner to model the phrase. Record yourself and compare the two clips.</p>
     ${slot('reference')}${slot('practice')}
     <div id="record-control" class="action-row"></div>
-    ${currentQuest?.kind==='speak'?`<div class="action-row">${btn('Back to conversation','return-partner','small')}</div>`:''}`);
+    ${currentQuest?.kind==='speak'?`<div class="action-row">${btn('Back to conversation','return-partner','small')}</div>`:''}
+    ${source?`<div class="action-row">${btn('Back to media',`media-item:${source.id}`,'small')}
+      ${state.immersion.challenges[source.id]?btn('Back to challenge',`media-challenge:${source.id}`,'small'):''}</div>`:''}`);
   for (const type of ['reference','practice']) attachPlayer(id+':'+type,dialog.querySelector('.voice-'+type));
 }
 async function storeClip(id,blob) {
@@ -478,10 +506,13 @@ function openChest(index) {
 }
 
 document.addEventListener('click',event=>{
+  const mediaLink=event.target.closest('a[data-immersion-start]');
+  if (mediaLink) immersion.markStarted(mediaLink.dataset.immersionStart);
   const button=event.target.closest('button[data-action]');
   if (!button||button.disabled) return;
   const [action,id,extra]=button.dataset.action.split(':');
   const value=id??button.dataset.id;
+  if (immersion.action(action,value)) return;
   switch (action) {
     case 'close': dialog.close(); break;
     case 'mode': if (modes[value]) {state.settings.mode=value;save();render();view.querySelector(`[data-id="${value}"]`)?.focus();} break;
@@ -502,7 +533,7 @@ document.addEventListener('click',event=>{
       }
       break;
     case 'side': if (p.count(state,'media:')) {
-      modal('Storyteller’s Token',v.dialogue('A keepsake from the Gathering Place. You can find it in your inventory.','celebration')+
+      modal('Storyteller’s Token',v.dialogue('A keepsake from the Storytelling Village. You can find it in your inventory.','celebration')+
         `<div class="action-row">${btn('Done','close','primary')}</div>`);
       credit('side:gathering');
     } break;
@@ -519,12 +550,6 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'learn-tab': learnTab=value;render();view.querySelector(`[data-id="${value}"]`)?.focus();break;
-    case 'media-filter': mediaFilter=value;render();break;
-    case 'media': {
-      const item=media.find(m=>m.id===value);
-      if (item) {credit(`media:${item.id}`,item.category==='Music'?'song':item.xp===20?'cartoon':undefined);render();}
-      break;
-    }
     case 'review': flashcards(v.dueCards(state).slice(0,20));break;
     case 'flash': flashcards(v.allCards(state).slice(0,20));break;
     case 'flip': flash.revealed=true;showFlash();break;
@@ -545,6 +570,7 @@ document.addEventListener('submit',async event=>{
   if (!kind) return;
   event.preventDefault();
   const fields=new FormData(form);
+  if (immersion.submit(form,fields)) return;
   if (kind==='answer') return grade(fields.get('answer'));
   if (kind==='match') return grade([...fields.values()]);
   if (kind==='partner') {
@@ -564,10 +590,23 @@ document.addEventListener('submit',async event=>{
     const term=fields.get('term').trim(),gloss=fields.get('gloss').trim();
     if (!term||!gloss) return notice('Enter a word and its meaning.');
     const id='custom-'+crypto.randomUUID();
-    state.cards.push({id,term,gloss,partner:form.dataset.partner==='true'});
+    const item=byMediaId.get(form.dataset.source);
+    const unlockedBefore=p.achievements.find(([id])=>id==='language-detective')[3](state);
+    state.cards.push({
+      id,term,gloss,partner:form.dataset.partner==='true'||(Boolean(item)&&fields.has('confirm')),
+      ...(item?{mediaId:item.id,timestamp:fields.get('timestamp').trim().slice(0,20),notes:fields.get('notes').trim().slice(0,1000)}:{}),
+    });
     save();
     voice(id);
-    notice('Word added to vocabulary.');
+    const unlockedAfter=p.achievements.find(([id])=>id==='language-detective')[3](state);
+    notice(!unlockedBefore&&unlockedAfter?'Word added · Language Detective unlocked':'Word added to vocabulary.');
+    return;
+  }
+  if (kind==='confirm-card') {
+    const card=state.cards.find(item=>item.id===form.dataset.card&&item.mediaId);
+    if (!card||!fields.has('confirm')) return;
+    card.partner=true;
+    save();voice(card.id);notice('Partner confirmation saved.');
     return;
   }
   if (kind==='avatar') {
@@ -591,7 +630,11 @@ document.addEventListener('change',async event=>{
     save();
     document.documentElement.dataset.motion=state.settings.motion?'on':'off';
   }
-  if (input.id==='variety-filter') {variety=input.value;render();view.querySelector('#variety-filter')?.focus();}
+  if (input.id==='hideReligious') {
+    state.settings.hideReligious=input.checked;
+    save();immersion.refreshResults();
+  }
+  if (input.matches('select[data-media-filter]')) immersion.filter(input.dataset.mediaFilter,input.value);
   if (input.dataset.audio && input.files[0]) {
     const [id,type]=input.dataset.audio.split(':');
     try {
@@ -603,7 +646,11 @@ document.addEventListener('change',async event=>{
     }
   }
 });
+document.addEventListener('play',event=>{
+  if (event.target.matches('audio[data-immersion-start]')) immersion.markStarted(event.target.dataset.immersionStart);
+},true);
 document.addEventListener('input',event=>{
+  if (event.target.dataset.mediaFilter==='query') immersion.filter('query',event.target.value);
   if (event.target.id==='word-filter') {
     const term=event.target.value.trim().toLowerCase();
     view.querySelectorAll('[data-word]').forEach(card=>{card.hidden=!card.dataset.word.includes(term);});

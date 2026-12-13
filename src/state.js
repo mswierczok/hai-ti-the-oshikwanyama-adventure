@@ -1,8 +1,10 @@
 import { missions, worlds } from '../data/curriculum/index.js';
+import { byMediaId } from '../data/media/index.js';
+import { immersionAchievements, sanitizeImmersion } from './immersion-progress.js';
 
 const storageKey = 'haiti-adventure-v2';
 export const intervals = [1, 2, 4, 7, 14, 30];
-export const xpValues = {song:10, cartoon:20, daily:20, answer:25, lesson:50, weekly:100, boss:250};
+export const xpValues = {song:10, cartoon:20, daily:20, answer:25, lesson:50, weekly:100, boss:250, film:50, episode:25, story:20};
 export const equipment = [
   {id:'compass', name:'Trail Compass', icon:'compass', world:-1},
   {id:'boots', name:'Savanna Boots', icon:'boots', world:0},
@@ -18,10 +20,12 @@ export const achievements = [
   ['media','Gathering Regular','Complete five immersion resources.', s=>count(s,'media:')>=5],
   ['boss','Found Your Voice','Complete a conversation boss.', s=>count(s,'boss:')>0],
   ['all','Across the Savanna','Complete all twelve missions.', s=>count(s,'lesson:')===12],
+  ...immersionAchievements.map(([id,name,description,icon,unlocked])=>[id,name,description,unlocked,icon]),
 ];
 export const initialState = () => ({
   version:2, ledger:{}, reviews:{}, cards:[], audioIds:[], plans:{}, timers:{}, partner:{},
-  settings:{sound:false, motion:true, mode:'quick', avatar:'compass', color:'#4b512b', name:'Explorer'},
+  immersion:{items:{},challenges:{}},
+  settings:{sound:false, motion:true, mode:'quick', avatar:'compass', color:'#4b512b', name:'Explorer', hideReligious:false},
 });
 
 export function dayKey(date = new Date()) {
@@ -96,17 +100,23 @@ export function validateState(input) {
   }
   const clean = initialState();
   clean.ledger = dictionary(input.ledger, item=>item && [...Object.values(xpValues),0].includes(item.xp) && datePattern.test(item.date));
+  clean.immersion = sanitizeImmersion(input.immersion);
   clean.reviews = dictionary(input.reviews, item=>item && Number.isInteger(item.step) && item.step>=0 && item.step<intervals.length && datePattern.test(item.due));
   clean.plans = dictionary(input.plans, (item,id)=>datePattern.test(id) && Number.isInteger(item) && missions[item]);
   clean.timers = dictionary(input.timers, item=>item && Number.isFinite(item.elapsed) && item.elapsed>=0 && (item.start===null || Number.isFinite(item.start)));
   clean.partner = Object.fromEntries(Object.entries(dictionary(input.partner, item=>typeof item==='string')).map(([id,note])=>[id,note.slice(0,600)]));
   clean.cards = Array.isArray(input.cards) ? input.cards.slice(0,1000).filter(card=>
     card && /^custom-[a-zA-Z0-9-]+$/.test(card.id) && typeof card.term==='string' && typeof card.gloss==='string' &&
-    card.term.trim() && card.gloss.trim()).map(card=>({id:card.id,term:card.term.slice(0,180),gloss:card.gloss.slice(0,240),partner:card.partner===true})) : [];
+    card.term.trim() && card.gloss.trim()).map(card=>({
+      id:card.id,term:card.term.slice(0,180),gloss:card.gloss.slice(0,240),partner:card.partner===true,
+      ...(byMediaId.has(card.mediaId)?{
+        mediaId:card.mediaId,timestamp:cleanString(card.timestamp,20),notes:cleanString(card.notes,1000),
+      }:{}),
+    })) : [];
   clean.audioIds = Array.isArray(input.audioIds) ? [...new Set(input.audioIds.filter(id=>typeof id==='string' && id.length<=160))] : [];
   const settings = input.settings ?? {};
   clean.settings = {
-    sound:settings.sound===true,motion:settings.motion!==false,
+    sound:settings.sound===true,motion:settings.motion!==false,hideReligious:settings.hideReligious===true,
     mode:['quick','standard','full'].includes(settings.mode) ? settings.mode : 'quick',
     name:cleanString(settings.name,36).trim() || 'Explorer',
     color:/^#[0-9a-f]{6}$/i.test(settings.color) ? settings.color : clean.settings.color,
