@@ -29,7 +29,7 @@ npm test
 
 Open `http://localhost:3000`. Use localhost or HTTPS for the service worker and microphone. Progress and settings use localStorage. Audio blobs use IndexedDB. Export a JSON backup from Profile to move both. Clearing site data removes device-local progress.
 
-GitHub Pages uses the workflow in `.github/workflows/pages.yml` and the GitHub Actions source. The workflow tests and publishes the repository on pushes to `main`. All runtime files use project-relative paths. After changing runtime files, regenerate the versioned precache with `python3 scripts/build_worker.py` and commit the updated `sw.js`.
+GitHub Pages publishes the root directory of `main` using **Deploy from a branch**. The `Check HAI TI!` workflow runs the tests on pushes to `main` and on pull requests. All runtime files use project-relative paths. After changing runtime files, regenerate the versioned precache with `python3 scripts/build_worker.py` and commit the updated `sw.js`.
 
 ## Sources and assets
 
