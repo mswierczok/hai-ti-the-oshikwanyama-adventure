@@ -60,13 +60,17 @@ test('local dates, Monday weeks, distinct quest days, and streak gaps',()=>{
 
 test('review grows through the six intervals and forgotten cards go back to tomorrow',()=>{
   const state=p.initialState();
-  const now=new Date(2026,11,13,9);
+  let now=new Date(2026,11,13,9);
   for(const days of [1,2,4,7,14,30,30]) {
     p.review(state,'card',true,now);
-    assert.equal(state.reviews.card.due,p.shiftDay(p.dayKey(now),days));
+    const due=p.shiftDay(p.dayKey(now),days);
+    assert.equal(state.reviews.card.due,due);
+    p.review(state,'card',true,now);
+    assert.equal(state.reviews.card.due,due);
+    now=new Date(due+'T09:00:00');
   }
   p.review(state,'card',false,now);
-  assert.deepEqual(state.reviews.card,{step:0,due:'2026-12-14'});
+  assert.deepEqual(state.reviews.card,{step:0,due:p.shiftDay(p.dayKey(now),1)});
 });
 
 test('lesson sources, immersion IDs, and daily durations are consistent',()=>{

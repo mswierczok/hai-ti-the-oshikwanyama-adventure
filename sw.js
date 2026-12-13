@@ -1,5 +1,5 @@
 const namespace = 'haiti-adventure-';
-const cacheName = namespace+'2f8c2883a5e435';
+const cacheName = namespace+'9eb88fe9422064';
 const paths = [
   "./",
   "./assets/audio/reward.wav",

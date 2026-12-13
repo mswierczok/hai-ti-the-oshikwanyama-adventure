@@ -80,8 +80,10 @@ export const nextMission = state => missions.find(m=>unlockedMission(state,m)&&!
 export const nextBoss = state => worlds.findIndex((_,i)=>bossReady(state,i)&&!done(state,`boss:${i}`));
 export function review(state,id,known,date = new Date()) {
   const prior = state.reviews[id];
+  const today = dayKey(date);
+  if (known && prior?.due > today) return;
   const step = known ? Math.min((prior?.step ?? -1)+1, intervals.length-1) : 0;
-  state.reviews[id] = {step,due:shiftDay(dayKey(date),intervals[step])};
+  state.reviews[id] = {step,due:shiftDay(today,intervals[step])};
 }
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const dictionary = (value, valid) => Object.fromEntries(
