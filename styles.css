@@ -173,7 +173,7 @@ dialog .toast{margin-top:12px}
 .flashcard h3{font-size:24px;overflow-wrap:anywhere}
 .noscript{margin:16px}
 @media(max-width:1000px){.topbar{padding:0 23px;gap:11px}#navigation a{padding:0 9px}.brand small{font-size:7px}main,.footer{padding-inline:22px}}
-@media(max-width:760px){
+@media(max-width:880px){
   html{scroll-padding-top:60px}.site-header{position:relative}
   .topbar{height:60px;display:flex;justify-content:space-between;padding:0 14px}
   .brand img{width:33px;height:33px}.brand strong{font-size:11px}
