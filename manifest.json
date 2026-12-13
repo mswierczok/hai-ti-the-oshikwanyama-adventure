@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "HAI TI! – The Oshikwanyama Adventure",
+  "short_name": "HAI TI!",
+  "description": "A pixel-art language adventure across northern Namibia.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1e2117",
+  "theme_color": "#1e2117",
+  "icons": [
+    {"src":"./assets/icons/app-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./assets/icons/app-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
